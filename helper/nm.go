@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,6 +51,24 @@ func runNativeMessaging() error {
 	logToFile()
 	in := bufio.NewReaderSize(os.Stdin, 1<<16)
 	out := bufio.NewWriter(os.Stdout)
+	var wmu sync.Mutex
+	writeReply := func(reply nmReply) error {
+		enc, err := json.Marshal(reply)
+		if err != nil {
+			return nil
+		}
+		var l [4]byte
+		binary.LittleEndian.PutUint32(l[:], uint32(len(enc)))
+		wmu.Lock()
+		defer wmu.Unlock()
+		if _, err := out.Write(l[:]); err != nil {
+			return err
+		}
+		if _, err := out.Write(enc); err != nil {
+			return err
+		}
+		return out.Flush()
+	}
 	for {
 		var lenBuf [4]byte
 		if _, err := io.ReadFull(in, lenBuf[:]); err != nil {
@@ -64,29 +83,23 @@ func runNativeMessaging() error {
 			return nil
 		}
 		var msg nmMessage
-		reply := nmReply{}
 		if err := json.Unmarshal(buf, &msg); err != nil {
 			// «bad json» ничего не говорит пользователю: показываем, что именно
 			// не так, если это можно понять (например, порт введён словами).
-			reply = nmReply{OK: false, Error: humanParseError(err)}
-		} else {
-			reply = handleNM(msg)
-		}
-		enc, err := json.Marshal(reply)
-		if err != nil {
+			if err := writeReply(nmReply{OK: false, Error: humanParseError(err)}); err != nil {
+				return nil
+			}
 			continue
 		}
-		var l [4]byte
-		binary.LittleEndian.PutUint32(l[:], uint32(len(enc)))
-		if _, err := out.Write(l[:]); err != nil {
-			return nil
-		}
-		if _, err := out.Write(enc); err != nil {
-			return nil
-		}
-		if err := out.Flush(); err != nil {
-			return nil
-		}
+		// Каждый кадр обрабатывается отдельно: connect может идти 12+ секунд (перебор
+		// порт×MTU), и раньше за ним в очередь вставали disconnect, status и проверка
+		// версий — кнопки в интерфейсе выглядели мёртвыми. Порядок ответов не важен:
+		// у каждого свой id. Запись в stdout сериализуется мьютексом.
+		go func(m nmMessage) {
+			if err := writeReply(handleNM(m)); err != nil {
+				os.Exit(0) // браузер закрыл порт — процесс больше не нужен
+			}
+		}(msg)
 	}
 }
 

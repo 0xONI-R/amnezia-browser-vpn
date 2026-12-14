@@ -45,7 +45,13 @@ function fmtAgo(unix) {
 
 async function send(cmd, extra = {}) {
   try {
-    return await browser.runtime.sendMessage({ cmd, ...extra });
+    // Фон может зависнуть на длинной операции: без своего таймаута попап ждал вечно
+    // и выглядел «мёртвым» (ровно то, что человек увидел на кнопках перезапуска).
+    const reply = await Promise.race([
+      browser.runtime.sendMessage({ cmd, ...extra }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "фон не отвечает (таймаут 25 с)" }), 25000)),
+    ]);
+    return reply;
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
@@ -453,11 +459,18 @@ function setHint(selector, text, kind) {
 
 function render() {
   if (!state) return;
-  renderTop();
-  renderHome();
-  renderServers();
-  renderSites();
-  renderSettings();
+  // Один упавший экран не должен замораживать весь попап: было так, что исключение
+  // в renderHome оставляло «перезапуск помощника…» навсегда, а «Проверить» молчала.
+  // Теперь каждый блок рисуется отдельно, а причина видна в консоли расширения.
+  for (const part of [renderTop, renderHome, renderServers, renderSites, renderSettings]) {
+    try {
+      part();
+    } catch (err) {
+      console.error("awgbv: экран не отрисован", part.name, err);
+      const hint = $("#helperMissingHint");
+      if (hint && part === renderSettings) hint.textContent = "ошибка отрисовки: " + (err && err.message ? err.message : err);
+    }
+  }
 }
 
 async function refresh() {
@@ -710,12 +723,16 @@ $("#btnRestart").addEventListener("click", async () => {
     }
     if (res && !res.ok) {
       // причина важнее факта: «не перезапустился» без причины человеку ничего не даёт
-      $("#hAttempt").textContent = (res.error || "не удалось перезапустить помощник");
+      $("#hAttempt").textContent = res.error || "не удалось перезапустить помощник";
     }
+  } catch (err) {
+    $("#hAttempt").textContent = "перезапуск не удался: " + ((err && err.message) || err);
   } finally {
     btn.disabled = false;
     btn.textContent = label;
-    await refresh();
+    // даже если фон не ответил, экран обязан вернуться к реальному состоянию,
+    // а не остаться с подписью «перезапуск помощника…»
+    await refresh().catch(() => {});
   }
 });
 
@@ -835,7 +852,14 @@ $("#btnCheckUpdates").addEventListener("click", async () => {
       state = res.state;
       render();
     }
-    if (res && !res.ok) $("#updHint").textContent = "Проверить не удалось: " + (res.error || "нет ответа");
+    if (res && !res.ok) {
+      $("#updHint").textContent = "Проверить не удалось: " + (res.error || "нет ответа");
+    } else if (state.helperMissing) {
+      // без помощника проверять нечего — раньше кнопка просто молчала
+      $("#updHint").textContent = "Проверка версий идёт через помощника: сначала установите его.";
+    } else if (state.updates && !state.updates.checked) {
+      $("#updHint").textContent = "Проверить не удалось: " + (state.updates.error || "нет ответа помощника");
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "Проверить";

@@ -110,19 +110,23 @@ async function saveSettings(patch = {}) {
 // «перезапустил, а VPN пропал» и жмёт «Подключить» второй раз.
 async function restartHelper() {
   const wasRunning = !!(state.tunnel && state.tunnel.running);
-  const resp = await sendNative("restart", {}, 30000);
+  const resp = await sendNative("restart", {}, 20000);
   state.nativePort = null;
   state.helperMissing = false;
   if (!resp || !resp.ok) {
     state.lastError = (resp && resp.error) || "помощник не перезапустился";
     notifyUI();
-    return { ok: false, error: state.lastError };
+    return { ok: false, error: state.lastError, state: publicState() };
   }
-  await refreshStatus();
+  applyTunnelStatus(resp.status);
+  // Ответ отдаём СРАЗУ: переподключение и проверка состояния идут в фоне. Раньше
+  // расширение ждало всю цепочку (refreshStatus → ensureTunnel → connect до 12 с на
+  // шаг), и попап всё это время показывал «перезапуск помощника…» с пустыми полями.
+  refreshStatus().catch(() => {});
   if (wasRunning) {
-    const again = await doConnect();
-    return { ok: !!(again && again.ok), error: (again && again.error) || "", state: publicState() };
+    doConnect().catch(() => {});
   }
+  notifyUI();
   return { ok: true, state: publicState() };
 }
 
@@ -616,6 +620,10 @@ async function setEnabled(value) {
 }
 
 async function refreshStatus() {
+  // Если помощник «не найден», всё равно пробуем заново: его могли установить или
+  // перезапустить, а флаг снимался только успешным ответом на команду, которой без
+  // флага никто не отправлял. Иначе попап навсегда остаётся с «Установить помощник».
+  if (state.helperMissing) state.nativePort = null;
   const resp = await sendNative("status", {}, 10000);
   if (!state.helperVersion) {
     const ver = await sendNative("version", {}, 8000);
