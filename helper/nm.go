@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -42,6 +43,10 @@ type nmReply struct {
 }
 
 func runNativeMessaging() error {
+	// Сообщения этой ветки (например «перезапуск помощника») иначе уходят в stderr,
+	// который браузер не показывает: в файле лога остаются только строки демона,
+	// и по нему не видно, что человек вообще жал «Перезапустить».
+	logToFile()
 	in := bufio.NewReaderSize(os.Stdin, 1<<16)
 	out := bufio.NewWriter(os.Stdout)
 	for {
@@ -220,6 +225,31 @@ func handleNM(msg nmMessage) nmReply {
 	case "quit":
 		_, _ = call(request{Cmd: "quit"})
 		reply.Status = &TunnelStatus{Running: false, State: "stopped"}
+		return reply
+	case "restart":
+		// Кнопка «Перезапустить» в интерфейсе. Демон мог зависнуть или остаться от
+		// прошлой версии; расширение и ключи при этом не трогаются, каталог
+		// состояния тот же. Гасим демон, ждём освобождения замка и поднимаем заново:
+		// без ожидания замка новый процесс молча умирает на tryLock.
+		log.Printf("restart: помощник перезапускается по запросу расширения")
+		_, _ = call(request{Cmd: "quit"})
+		waitDaemonDown(6 * time.Second)
+		if !waitLockFree(10 * time.Second) {
+			reply.OK = false
+			reply.Error = "помощник не останавливается — закройте браузер и запустите снова"
+			return reply
+		}
+		removeControl()
+		if err := ensureDaemon(); err != nil {
+			reply.OK, reply.Error = false, err.Error()
+			return reply
+		}
+		resp, err := call(request{Cmd: "status"})
+		if err != nil || resp == nil {
+			reply.OK, reply.Error = false, "помощник запустился, но не отвечает — смотрите лог"
+			return reply
+		}
+		reply.OK, reply.Error, reply.Status = resp.OK, resp.Error, resp.Status
 		return reply
 	default:
 		reply.OK, reply.Error = false, "unknown cmd "+msg.Cmd

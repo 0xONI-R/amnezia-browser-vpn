@@ -87,6 +87,27 @@ async function saveSettings(patch = {}) {
   return state.settings;
 }
 
+// «Перезапустить» в карточке помощника. Демон поднимается заново; если туннель
+// был поднят, расширение сразу подключает его обратно — иначе человек видит
+// «перезапустил, а VPN пропал» и жмёт «Подключить» второй раз.
+async function restartHelper() {
+  const wasRunning = !!(state.tunnel && state.tunnel.running);
+  const resp = await sendNative("restart", {}, 30000);
+  state.nativePort = null;
+  state.helperMissing = false;
+  if (!resp || !resp.ok) {
+    state.lastError = (resp && resp.error) || "помощник не перезапустился";
+    notifyUI();
+    return { ok: false, error: state.lastError };
+  }
+  await refreshStatus();
+  if (wasRunning) {
+    const again = await doConnect();
+    return { ok: !!(again && again.ok), error: (again && again.error) || "", state: publicState() };
+  }
+  return { ok: true, state: publicState() };
+}
+
 function activeProfile() {
   const s = state.settings;
   return s.profiles.find((p) => p.id === s.activeProfileId) || null;
@@ -697,6 +718,8 @@ browser.runtime.onMessage.addListener((msg) => {
         whitelist: Array.isArray(msg.whitelist) ? msg.whitelist : state.settings.whitelist,
         blacklist: Array.isArray(msg.blacklist) ? msg.blacklist : state.settings.blacklist,
       }).then(() => ({ ok: true }));
+    case "restartHelper":
+      return restartHelper();
     case "quitHelper": {
       return sendNative("quit", {}, 10000).then((resp) => {
         state.tunnel = { ...state.tunnel, running: false, state: "stopped", socksPort: 0 };

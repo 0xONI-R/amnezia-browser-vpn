@@ -677,6 +677,29 @@ $("#btnRestart").addEventListener("click", async () => {
   await refresh();
 });
 
+$("#btnRestart").addEventListener("click", async () => {
+  const btn = $("#btnRestart");
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Перезапускаю…";
+  $("#hState").textContent = "перезапуск помощника…";
+  try {
+    const res = await send("restartHelper");
+    if (res && res.state) {
+      state = res.state;
+      render();
+    }
+    if (res && !res.ok) {
+      // причина важнее факта: «не перезапустился» без причины человеку ничего не даёт
+      $("#hAttempt").textContent = (res.error || "не удалось перезапустить помощник");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+    await refresh();
+  }
+});
+
 $("#btnQuit").addEventListener("click", async () => {
   if (!confirm("Остановить помощника? Туннель закроется, расширение останется.")) return;
   await send("quitHelper");
