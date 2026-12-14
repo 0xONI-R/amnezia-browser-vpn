@@ -453,8 +453,43 @@ async function doConnectInner() {
   return second || first;
 }
 
+// Ключ vpn:// — источник истины. Профиль, сохранённый прежней версией, не знает про
+// параметры AmneziaWG 3, а серверные настройки (обфускация, порт, внутренний IP) могут
+// поменяться и после добавления. Поэтому перед подключением профиль пересобирается из
+// сохранённой ссылки; нет ссылки — работаем с тем, что есть.
+async function refreshProfileFromLink(entry) {
+  if (!entry || !entry.link) return entry;
+  let parsed;
+  try {
+    parsed = await awgbvDecodeVpn(entry.link);
+  } catch (err) {
+    return entry; // битую ссылку не трогаем: подключение само скажет, что не так
+  }
+  return {
+    ...entry,
+    name: entry.name || parsed.name,
+    endpoint: `${parsed.host}:${parsed.port}`,
+    container: parsed.container || entry.container || "",
+    clientIp: parsed.clientIp,
+    profile: { ...parsed, id: entry.id, name: entry.name || parsed.name },
+  };
+}
+
+// Освежает активный профиль и, если что-то поменялось, сохраняет его — так профили,
+// добавленные старой версией, лечатся сами при первом подключении.
+async function refreshActiveProfile() {
+  const stored = activeProfile();
+  if (!stored) return null;
+  const fresh = await refreshProfileFromLink(stored);
+  if (stored.link && JSON.stringify(fresh.profile) !== JSON.stringify(stored.profile)) {
+    const profiles = state.settings.profiles.map((p) => (p.id === stored.id ? fresh : p));
+    await saveSettings({ profiles });
+  }
+  return fresh;
+}
+
 async function connectOnce() {
-  const profile = activeProfile();
+  const profile = await refreshActiveProfile();
   if (!profile) return { ok: false, error: "нет сохранённого профиля — добавьте vpn:// ссылку" };
   const listen = state.settings.listenPort
     ? `127.0.0.1:${state.settings.listenPort}`
@@ -574,11 +609,20 @@ async function addProfile(link) {
   // возвращаем существующий профиль, а не второй такой же в списке «Серверы».
   const existing = state.settings.profiles.find((p) => p.link && p.link === clean);
   if (existing) {
+    // Ту же ссылку вставили снова: возвращаем существующий профиль, но обновляем
+    // параметры из ссылки — иначе профиль, добавленный прежней версией, так и
+    // останется без AmneziaWG 3 и сервер будет молчать.
+    const fresh = await refreshProfileFromLink(existing);
+    if (JSON.stringify(fresh.profile) !== JSON.stringify(existing.profile)) {
+      const profiles = state.settings.profiles.map((p) => (p.id === existing.id ? fresh : p));
+      await saveSettings({ profiles });
+    }
     return {
       ok: true,
       id: existing.id,
       duplicate: true,
-      profile: { id: existing.id, name: existing.name, endpoint: existing.endpoint },
+      refreshed: true,
+      profile: { id: fresh.id, name: fresh.name, endpoint: fresh.endpoint },
     };
   }
   let parsed;
