@@ -39,7 +39,13 @@ func spawnDetachedAt(exe string) error {
 	cmd.Stdin = nil
 	cmd.Env = os.Environ()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Без Wait отработавший демон остаётся зомби, пока жив процесс, который его запустил
+	// (native messaging в сессии браузера): частые «Перезапустить» копили defunct-процессы.
+	go func(c *exec.Cmd) { _ = c.Wait() }(cmd)
+	return nil
 }
 
 // tryLock takes an exclusive advisory lock; the lock dies with the process, so

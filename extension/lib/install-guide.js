@@ -86,12 +86,25 @@ const GUIDES = {
   },
 };
 
+// Неизвестная ОС: раньше здесь подставлялся macOS, и на Windows/Linux при первом
+// запуске (платформа ещё не пришла асинхронно) человек получал чужие инструкции и ни
+// одной кнопки скачивания.
+const UNKNOWN = {
+  title: "Помощник",
+  supported: false,
+  files: [],
+  steps: [],
+  fallback: {
+    label: "Не удалось определить систему — скачайте установщик для своей ОС со страницы релиза.",
+  },
+};
+
 function installGuide(platformOs) {
   const key = String(platformOs || "").toLowerCase();
-  const guide = GUIDES[key] || GUIDES.mac;
+  const guide = GUIDES[key] || UNKNOWN;
   return {
     ...guide,
-    platform: key || "unknown",
+    platform: GUIDES[key] ? key : "unknown",
     downloadUrls: guide.files.map((name) => `${RELEASE_BASE}/${name}`),
     issuesUrl: "https://github.com/RoninOnis/amnezia-browser-vpn/issues",
   };

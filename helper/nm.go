@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -119,6 +120,19 @@ func humanParseError(err error) string {
 	return "не понял запрос от расширения, попробуйте ещё раз"
 }
 
+// humanCallError переводит обрыв связи с демоном в понятный текст: сырое «EOF» в
+// интерфейсе выглядит как поломка расширения, а не как «помощник остановился».
+func humanCallError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		strings.Contains(strings.ToLower(err.Error()), "connection reset") {
+		return "помощник остановился — нажмите «Перезапустить»"
+	}
+	return err.Error()
+}
+
 func handleNM(msg nmMessage) nmReply {
 	reply := nmReply{ID: msg.ID, OK: true}
 	switch msg.Cmd {
@@ -164,9 +178,24 @@ func handleNM(msg nmMessage) nmReply {
 			reply.OK, reply.Error = false, err.Error()
 			return reply
 		}
-		resp, err := call(request{Cmd: "connect", Profile: msg.Profile, Listen: msg.Listen})
+		// ОДИН запрос со всеми полями, и он же используется в повторе. Раньше основной
+		// путь отправлял только profile и listen: mtuAuto/mtu/port/portFallback терялись,
+		// демон шёл без подбора MTU и без попытки на 443 («попытка 2 из 2» в логе), при
+		// этом статус честно рапортовал mtuAuto:true.
+		req := request{
+			Cmd:          "connect",
+			Profile:      msg.Profile,
+			Listen:       msg.Listen,
+			MTU:          msg.MTU,
+			MTUAuto:      msg.MTUAuto,
+			Port:         msg.Port,
+			PortFallback: msg.PortFallback,
+			RelayAddr:    msg.RelayAddr,
+			RelayToken:   msg.RelayToken,
+		}
+		resp, err := call(req)
 		if err != nil {
-			reply.OK, reply.Error = false, err.Error()
+			reply.OK, reply.Error = false, humanCallError(err)
 			return reply
 		}
 		if resp == nil {
@@ -175,23 +204,9 @@ func handleNM(msg nmMessage) nmReply {
 				reply.OK, reply.Error = false, err.Error()
 				return reply
 			}
-			// ВАЖНО: пересылаем все поля запроса, а не только профиль и listen.
-			// Раньше mtuAuto/mtu/port/portFallback терялись здесь, и демон всегда
-			// шёл без авто-режима: перебор MTU и попытка на 443 не выполнялись
-			// никогда, хотя расширение их просило.
-			resp, err = call(request{
-				Cmd:          "connect",
-				Profile:      msg.Profile,
-				Listen:       msg.Listen,
-				MTU:          msg.MTU,
-				MTUAuto:      msg.MTUAuto,
-				Port:         msg.Port,
-				PortFallback: msg.PortFallback,
-				RelayAddr:    msg.RelayAddr,
-				RelayToken:   msg.RelayToken,
-			})
+			resp, err = call(req)
 			if err != nil {
-				reply.OK, reply.Error = false, err.Error()
+				reply.OK, reply.Error = false, humanCallError(err)
 				return reply
 			}
 			if resp == nil {
@@ -205,6 +220,13 @@ func handleNM(msg nmMessage) nmReply {
 				reply.Status = settled
 			} else {
 				reply.Status = resp.Status
+			}
+			// Перебор мог закончиться ошибкой (например, демон был занят чужим подключением
+			// и вернул stopped с причиной). Тогда это провал, а не успех: ok:true с ошибкой
+			// внутри статуса расширение считает подключением.
+			if reply.Status != nil && reply.Status.State == "stopped" && reply.Status.Err != "" {
+				reply.OK = false
+				reply.Error = reply.Status.Err
 			}
 		} else {
 			reply.Status = resp.Status

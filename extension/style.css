@@ -260,6 +260,8 @@ textarea { min-height: 84px; resize: vertical; font-family: ui-monospace, Consol
 }
 .switch input:checked + .slider { background: var(--accent-dark); }
 .switch input:checked + .slider::before { transform: translateX(17px); }
+/* сам input невидим и 0×0 — кольцо фокуса рисуем на ползунке, иначе Tab не виден */
+.switch input:focus-visible + .slider { box-shadow: 0 0 0 3px rgba(245, 158, 11, .45); }
 
 /* ------------------------------------------------------------ вкладки */
 
@@ -409,7 +411,7 @@ textarea { min-height: 84px; resize: vertical; font-family: ui-monospace, Consol
   min-height: 0;
   /* тонкая полоса: иначе обрезанный текст выглядит как потерянный, а не как «листайте» */
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--border-soft) transparent;
 }
 .sheet-actions { flex: 0 0 auto; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border-faint); }
 

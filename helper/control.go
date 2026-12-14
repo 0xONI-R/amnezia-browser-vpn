@@ -280,6 +280,9 @@ func (d *Daemon) handle(conn net.Conn) {
 		writeResp(conn, response{OK: true, Status: &TunnelStatus{Running: false, State: "stopped"}})
 		go func() {
 			time.Sleep(100 * time.Millisecond)
+			// defer removeControl() при os.Exit не выполняется: файл с токеном жил бы
+			// дольше демона и сбивал диагностику (порт и pid мёртвого процесса)
+			removeControl()
 			os.Exit(0)
 		}()
 	default:

@@ -198,8 +198,9 @@ async function boot() {
     Response: class {},
   });
 
-  // общий код разбора vpn://, затем сам попап
+  // общий код разбора vpn://, общий матчер доменов, затем сам попап
   vm.runInContext(fs.readFileSync(path.join(extDir, "lib", "vpnparse.js"), "utf8"), ctx);
+  vm.runInContext(fs.readFileSync(path.join(extDir, "lib", "sites.js"), "utf8"), ctx);
   vm.runInContext(fs.readFileSync(path.join(extDir, "popup.js"), "utf8"), ctx);
   // обработчики DOMContentLoaded в попапе навешиваются сразу — здесь достаточно
   // того, что модуль выполнился и функции доступны через контекст

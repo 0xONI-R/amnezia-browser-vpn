@@ -45,7 +45,19 @@ const state = {
   // «No such native application awgbv» — не сбой связи, а отсутствие установленного хелпера:
   // это единственный случай, когда показываем мастер установки.
   helperMissing: false,
-  platformOs: "",
+  // Платформа нужна уже при первой отрисовке: getPlatformInfo() асинхронен, и до его
+  // ответа мастер установки успевал показать «система не определена». Ниже он это уточнит.
+  platformOs: (() => {
+    try {
+      const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+      if (/Windows/i.test(ua)) return "win";
+      if (/Mac OS X|Macintosh/i.test(ua)) return "mac";
+      if (/Linux|X11/i.test(ua)) return "linux";
+    } catch (err) {
+      /* в тестах navigator может не быть */
+    }
+    return "";
+  })(),
   // сторож автостарта: попытка, отсрочка и нарастающая пауза между переподключениями
   lastAttempt: null,
   retryDelay: 15000,
@@ -69,10 +81,16 @@ async function loadSettings() {
   const stored = await browser.storage.local.get(STATE_KEY);
   const saved = stored[STATE_KEY] || {};
   const merged = { ...DEFAULTS, ...saved };
+  // Повреждённый ключ (строка вместо массива) иначе превращает «только эти сайты
+  // через VPN» в «весь трафик напрямую» — молча и без сообщения.
+  merged.whitelist = Array.isArray(saved.whitelist) ? saved.whitelist.filter((x) => typeof x === "string") : [];
+  merged.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter((x) => typeof x === "string") : [];
+  merged.profiles = Array.isArray(saved.profiles) ? saved.profiles : [];
   if ((saved.settingsVersion || 0) < SETTINGS_VERSION) {
     // миграция: до 0.3.0 автостарт был выключен по умолчанию, из-за чего VPN не поднимался
-    // после перезапуска браузера. Уважаем выбор пользователя дальше, но один раз включаем.
-    merged.autoConnect = true;
+    // после перезапуска браузера. Явный выбор пользователя не перетираем — включаем только
+    // когда поля в настройках вообще не было.
+    if (!Object.prototype.hasOwnProperty.call(saved, "autoConnect")) merged.autoConnect = true;
     merged.settingsVersion = SETTINGS_VERSION;
     await browser.storage.local.set({ [STATE_KEY]: merged });
   }
@@ -198,19 +216,10 @@ function applyTunnelStatus(status) {
 
 /* --------------------------------------------------------------- proxy core */
 
+// Сопоставление доменов — в lib/sites.js: попап и фон обязаны считать одинаково,
+// иначе карточка «Этот сайт» обещает не то, что реально происходит с трафиком.
 function matchesAny(host, list) {
-  if (!host || !Array.isArray(list)) return false;
-  const h = String(host).toLowerCase().replace(/\.$/, "");
-  for (const raw of list) {
-    let e = String(raw || "").trim().toLowerCase();
-    if (!e || e.startsWith("#")) continue;
-    if (e.startsWith("*.")) e = e.slice(2);
-    if (e.startsWith(".")) e = e.slice(1);
-    e = e.replace(/\.$/, "");
-    if (!e) continue;
-    if (h === e || h.endsWith("." + e)) return true;
-  }
-  return false;
+  return AwgbvSites.matchesList(host, list);
 }
 
 // Режим выводится из списков, как в Amnezia: непустой список «Через VPN» делает
@@ -227,6 +236,9 @@ function useTunnelFor(host, tabId) {
   const override = state.tabOverride.get(tabId);
   if (override === "direct") return false;
   if (override === "tunnel") return true;
+  // moz-extension://… и служебные страницы не туннелируем: там нет домена, который
+  // человек мог бы внести в список, и SOCKS5 получил бы UUID расширения.
+  if (!AwgbvSites.isDomain(AwgbvSites.normalizeHost(host))) return false;
   // «Напрямую» всегда имеет приоритет над «Через VPN»
   if (matchesAny(host, s.blacklist)) return false;
   if (s.whitelist.length) return matchesAny(host, s.whitelist);
@@ -713,11 +725,24 @@ browser.runtime.onMessage.addListener((msg) => {
     }
     case "refresh":
       return refreshStatus().then((s) => ({ ok: true, state: s }));
-    case "saveLists":
-      return saveSettings({
-        whitelist: Array.isArray(msg.whitelist) ? msg.whitelist : state.settings.whitelist,
-        blacklist: Array.isArray(msg.blacklist) ? msg.blacklist : state.settings.blacklist,
-      }).then(() => ({ ok: true }));
+    case "saveLists": {
+      // Фон — единственный писатель storage.local, поэтому инвариант держим здесь:
+      // чистим записи, отбрасываем не-массивы и отвечаем причиной, а не «ok» на мусор.
+      const patch = {};
+      for (const key of ["whitelist", "blacklist"]) {
+        if (!(key in msg)) continue;
+        const clean = AwgbvSites.cleanList(msg[key]);
+        if (clean === null) {
+          return Promise.resolve({ ok: false, error: "список должен быть массивом адресов" });
+        }
+        if (!clean.length && Array.isArray(msg[key]) && msg[key].length) {
+          return Promise.resolve({ ok: false, error: "ни одного адреса не распознано — список не изменён" });
+        }
+        patch[key] = clean;
+      }
+      if (!Object.keys(patch).length) return Promise.resolve({ ok: true });
+      return saveSettings(patch).then(() => ({ ok: true }));
+    }
     case "restartHelper":
       return restartHelper();
     case "quitHelper": {

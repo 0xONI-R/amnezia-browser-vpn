@@ -115,6 +115,10 @@ function renderHome() {
   if (!hasProfile) {
     // «нажмите, чтобы подключиться» без профиля — обещание, которого не будет
     sub.textContent = "профиля нет — добавьте ключ на вкладке «Серверы»";
+  } else if (t.state === "connecting") {
+    // пока хелпер перебирает порт и MTU, socksPort ещё 0 — сказать «не отвечает» значит
+    // показывать ошибку на каждом подключении
+    sub.textContent = "перебираю порт и MTU…";
   } else if (s.enabled && t.socksPort) sub.textContent = `SOCKS5 127.0.0.1:${t.socksPort}`;
   else if (s.enabled) sub.textContent = "помощник не отвечает";
   else sub.textContent = "нажмите, чтобы подключиться";
@@ -160,16 +164,16 @@ function renderHome() {
   }
 
   // «этот сайт»
+  // Список правил считает lib/sites.js — тот же матчер, что и в фоне. Иначе карточка
+  // утверждает «идёт через VPN», а трафик уходит напрямую (или наоборот).
   $("#siteHost").textContent = currentHost || "—";
-  $("#siteHint").textContent = currentHost
+  $("siteHint").textContent = currentHost
     ? (() => {
-        const inWl = s.whitelist.includes(currentHost);
-        const inBl = s.blacklist.includes(currentHost);
-        if (inWl) return "сайт в списке «Через VPN»";
-        if (inBl) return "сайт в списке «Напрямую»";
-        return effectiveMode(s) === "whitelist"
-          ? "по общим правилам: этот сайт идёт напрямую"
-          : "по общим правилам: этот сайт идёт через VPN";
+        if (AwgbvSites.matchesList(currentHost, s.blacklist)) return "сайт в списке «Напрямую»";
+        if (AwgbvSites.matchesList(currentHost, s.whitelist)) return "сайт в списке «Через VPN»";
+        return AwgbvSites.classify(currentHost, s) === "tunnel"
+          ? "по общим правилам: этот сайт идёт через VPN"
+          : "по общим правилам: этот сайт идёт напрямую";
       })()
     : "эта страница не подходит для правила";
 }
@@ -188,9 +192,15 @@ function renderServers() {
     const card = el("div", "server" + (p.id === s.activeProfileId ? " selected" : ""));
     card.appendChild(el("div", "dot"));
     const body = el("div", "body");
-    body.appendChild(el("div", "name", p.name || p.endpoint));
+    // Обрезка многоточием остаётся визуальной, но полное значение должно быть доступно:
+    // по «Очень длинное имя сервера дл…» нельзя понять, к какому серверу ты подключён.
+    const nameEl = el("div", "name", p.name || p.endpoint);
+    nameEl.title = p.name || p.endpoint;
+    body.appendChild(nameEl);
     const metaBits = [p.endpoint, p.clientIp, p.container].filter(Boolean);
-    body.appendChild(el("div", "meta", metaBits.join(" · ")));
+    const metaEl = el("div", "meta", metaBits.join(" · "));
+    metaEl.title = metaBits.join(" · ");
+    body.appendChild(metaEl);
     card.appendChild(body);
     if (p.id === s.activeProfileId) card.appendChild(el("span", "badge accent", "активен"));
     const del = el("button", "icon-btn", "×");
@@ -272,7 +282,9 @@ function renderSites() {
   } else {
     for (const host of list) {
       const item = el("div", "list-item");
-      item.appendChild(el("span", "host mono", host));
+      const hostEl = el("span", "host mono", host);
+      hostEl.title = host;
+      item.appendChild(hostEl);
       const del = el("button", "icon-btn", "×");
       del.title = "Удалить";
       del.addEventListener("click", async () => {
@@ -322,7 +334,10 @@ function renderSettings() {
   const t = s.tunnel || {};
   setSwitch($("#autoConnect"), !!s.autoConnect);
   setSwitch($("#mtuAuto"), s.mtuAuto !== false);
-  $("#listenPort").value = s.listenPort || 0;
+  // Поле порта не трогаем, пока в нём курсор: попап перерисовывается каждые 4 с,
+  // и введённое значение затиралось на глазах (то же, что было с переключателями).
+  const portInput = $("#listenPort");
+  if (document.activeElement !== portInput) portInput.value = s.listenPort || 0;
   const installBtn = $("#btnInstall");
   if (installBtn) {
     installBtn.textContent = s.helperMissing ? "Установить помощника" : "Переустановить помощника";
@@ -494,7 +509,13 @@ $("#heroBtn").addEventListener("click", async () => {
   }
   const res = await send("setEnabled", { value: !state.enabled });
   if (res && res.ok === false && res.error) {
-    $("#alertBox").textContent = res.error;
+    // Пишем в текстовый узел: textContent на контейнере сносил <span id=alertText> и
+    // кнопку установки, после чего следующий render() падал на null и попап замирал.
+    const text = $("#alertText");
+    if (text) text.textContent = res.error;
+    else $("#alertBox").textContent = res.error;
+    const install = $("#alertInstall");
+    if (install) install.classList.add("hidden");
     $("#alertBox").classList.remove("hidden");
   }
   await refresh();
@@ -518,7 +539,12 @@ for (const btn of $$("#siteSwitch button")) {
 
 $("#btnAddProfile").addEventListener("click", async () => {
   const link = $("#newLink").value.trim();
-  if (!link) return;
+  if (!link) {
+    // молчаливая кнопка читается как сломанная
+    setHint("#addHint", "вставьте ссылку vpn:// — она начинается с vpn://", "warn");
+    $("#newLink").focus();
+    return;
+  }
   setHint("#addHint", "разбираю…");
   const res = await send("addProfile", { link });
   if (res && res.ok) {
@@ -545,41 +571,17 @@ for (const btn of $$("#sitesTabs button")) {
 // люди вставляют «https://youtube.com/watch?v=…», «YOUTUBE.COM», «*.example.com»,
 // «яндекс.рф», а иногда просто текст («два через запятую»), и молча сохранять
 // такой текст в список — значит обещать фильтрацию, которой не будет.
+// Реализация — в lib/sites.js, чтобы попап и фон считали одинаково: раньше здесь
+// снимались схема/порт/путь и делался punycode, а фон сравнивал строки как есть,
+// и карточка «Этот сайт» врала о маршруте.
 function normalizeHost(raw) {
-  let h = String(raw || "").trim().toLowerCase();
-  if (!h) return "";
-  h = h.replace(/^[a-z]+:\/\//, "").replace(/^\/\//, "");
-  h = h.split("/")[0].split("?")[0].split("#")[0];
-  h = h.split("@").pop();
-  h = h.split(":")[0].replace(/\.$/, "");
-
-  let wildcard = false;
-  if (h.startsWith("*.")) {
-    wildcard = true;
-    h = h.slice(2);
-  }
-  if (!h) return "";
-  // кириллические домены приводим к тому виду, который приходит в запросах
-  if (/[^\x00-\x7f]/.test(h)) {
-    try {
-      h = new URL("http://" + h).hostname;
-    } catch (err) {
-      return "";
-    }
-  }
-  if (h === "localhost") return h;
-  // домен: хотя бы одна точка, метки из букв/цифр/дефисов, TLD не из дефисов
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h)) {
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return "";
-  }
-  return wildcard ? "*." + h : h;
+  return AwgbvSites.normalizeEntry(raw);
 }
 
-// Пользователь часто вставляет несколько адресов сразу: «youtube.com, vk.com»
-// или списком из мессенджера. Разбираем по запятым/пробелам/переносам, а мусор
-// показываем, а не сохраняем молча.
+// Пользователь часто вставляет несколько адресов сразу: «youtube.com, vk.com»,
+// «youtube.com vk.com» или списком из мессенджера.
 function splitSites(raw) {
-  return String(raw || "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+  return AwgbvSites.splitSites(raw);
 }
 
 async function addSite(raw) {
@@ -610,15 +612,22 @@ async function addOneSite(raw) {
   }
   const s = state;
   const other = activeList === "whitelist" ? s.blacklist : s.whitelist;
-  if (other.includes(host)) {
-    // один и тот же адрес в двух списках — убираем из противоположного
+  // Правило в противоположном списке могло быть ШИРЕ (youtube.com против www.youtube.com):
+  // сравниваем матчером, а не строкой, иначе обе записи остаются и «Напрямую» побеждает.
+  const clashing = other.filter((entry) => AwgbvSites.matchesSite(host, entry));
+  if (clashing.length) {
     await send("saveLists", activeList === "whitelist"
-      ? { blacklist: other.filter((h) => h !== host) }
-      : { whitelist: other.filter((h) => h !== host) });
+      ? { blacklist: other.filter((entry) => !clashing.includes(entry)) }
+      : { whitelist: other.filter((entry) => !clashing.includes(entry)) });
     await refresh();
+    siteMsg(`убрано из противоположного списка: ${clashing.join(", ")}`);
   }
   const list = activeList === "whitelist" ? state.whitelist : state.blacklist;
-  if (list.includes(host)) return false;
+  if (AwgbvSites.matchesList(host, list)) {
+    const covers = list.find((entry) => AwgbvSites.matchesSite(host, entry));
+    if (covers && covers !== host) siteMsg(`уже покрыто правилом ${covers}`);
+    return false;
+  }
   const next = [...list, host];
   await send("saveLists", activeList === "whitelist" ? { whitelist: next } : { blacklist: next });
   await refresh();
@@ -627,6 +636,11 @@ async function addOneSite(raw) {
 
 $("#btnAddSite").addEventListener("click", async () => {
   const input = $("#siteInput");
+  if (!input.value.trim()) {
+    siteMsg("введите домен, например example.com", "err");
+    input.focus();
+    return;
+  }
   const ok = await addSite(input.value);
   if (ok) input.value = "";
   input.focus();
@@ -642,12 +656,19 @@ $("#siteInput").addEventListener("keydown", async (ev) => {
 });
 
 $("#btnSaveBulk").addEventListener("click", async () => {
-  const hosts = $("#sitesBulk").value
-    .split(/[\r\n,;]+/)
-    .map(normalizeHost)
-    .filter(Boolean);
+  // Делим и по пробелам: «youtube.com vk.com» из мессенджера — обычный ввод.
+  const hosts = splitSites($("#sitesBulk").value).map(normalizeHost).filter(Boolean);
   const uniq = Array.from(new Set(hosts));
-  await send("saveLists", activeList === "whitelist" ? { whitelist: uniq } : { blacklist: uniq });
+  if (!uniq.length) {
+    // раньше пустой результат уходил в saveLists и стирал сохранённый список
+    $("#bulkHint").textContent = "ни одного адреса не распознано — список не изменён";
+    return;
+  }
+  const res = await send("saveLists", activeList === "whitelist" ? { whitelist: uniq } : { blacklist: uniq });
+  if (res && res.ok === false) {
+    $("#bulkHint").textContent = "не сохранено: " + (res.error || "неизвестная причина");
+    return;
+  }
   $("#bulkHint").textContent = `сохранено: ${uniq.length}`;
   $("#sitesBulk").value = "";
   await refresh();
@@ -671,12 +692,10 @@ $("#btnSavePrefs").addEventListener("click", async () => {
   await refresh();
 });
 
-$("#btnRestart").addEventListener("click", async () => {
-  await send("disconnect");
-  await send("setEnabled", { value: state.enabled });
-  await refresh();
-});
-
+// ВАЖНО: обработчик у этой кнопки ровно один. Второй (старый «disconnect + setEnabled»)
+// жил здесь же и срабатывал вместе с этим: туннель рвался, демон перезапускался, и
+// повторное подключение отменялось как «уже идёт» — снаружи это выглядело как
+// «кнопка Перезапустить не работает».
 $("#btnRestart").addEventListener("click", async () => {
   const btn = $("#btnRestart");
   const label = btn.textContent;

@@ -23,6 +23,7 @@
   "background": {
     "scripts": [
       "lib/vpnparse.js",
+      "lib/sites.js",
       "background.js"
     ]
   },

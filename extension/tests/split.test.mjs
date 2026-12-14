@@ -108,6 +108,7 @@ function loadBackground(storage = {}) {
     Promise,
   });
   vm.runInContext(fs.readFileSync(path.join(extDir, "lib/vpnparse.js"), "utf8"), ctx, { filename: "vpnparse.js" });
+  vm.runInContext(fs.readFileSync(path.join(extDir, "lib/sites.js"), "utf8"), ctx, { filename: "sites.js" });
   vm.runInContext(fs.readFileSync(path.join(extDir, "background.js"), "utf8"), ctx, { filename: "background.js" });
   return ctx;
 }

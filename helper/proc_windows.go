@@ -47,7 +47,12 @@ func spawnDetachedAt(exe string) error {
 		CreationFlags: createNewProcessGroup | detachedProcess | createNoWindow,
 		HideWindow:    true,
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Без Wait завершившийся демон остаётся зомби до конца сессии браузера
+	go func(c *exec.Cmd) { _ = c.Wait() }(cmd)
+	return nil
 }
 
 // tryLock uses an exclusive-create lock file; on Windows the OS releases the

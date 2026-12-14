@@ -72,6 +72,7 @@ async function bootBackground(storage = {}) {
     Date,
   });
   vm.runInContext(fs.readFileSync(path.join(extDir, "lib/vpnparse.js"), "utf8"), ctx, { filename: "vpnparse.js" });
+  vm.runInContext(fs.readFileSync(path.join(extDir, "lib/sites.js"), "utf8"), ctx, { filename: "sites.js" });
   vm.runInContext(fs.readFileSync(path.join(extDir, "background.js"), "utf8"), ctx, { filename: "background.js" });
   await vm.runInContext("ready", ctx); // дождаться, пока loadSettings перезапишет state
   return ctx;
@@ -89,10 +90,17 @@ test("автостарт включён по умолчанию", async () => {
   assert.equal(ev(ctx, "state.settings.autoConnect"), true);
 });
 
-test("старые настройки мигрируют: автостарт включается один раз и версия проставляется", async () => {
-  const ctx = await bootBackground({ settings: { enabled: true, autoConnect: false, whitelist: [], blacklist: [] } });
+test("старые настройки мигрируют: автостарт включается, только если поля не было", async () => {
+  // старый дефолт был false, и у тех, кто поле не трогал, ключа в настройках нет —
+  // именно им миграция обязана включить автостарт
+  const ctx = await bootBackground({ settings: { enabled: true, whitelist: [], blacklist: [] } });
   assert.equal(ev(ctx, "state.settings.autoConnect"), true);
   assert.equal(ev(ctx, "state.settings.settingsVersion"), 2);
+
+  // а явный выбор «не подключать автоматически» перетирать нельзя (аудит: перетирался)
+  const kept = await bootBackground({ settings: { enabled: true, autoConnect: false, whitelist: [], blacklist: [] } });
+  assert.equal(ev(kept, "state.settings.autoConnect"), false, "явный false уважаем и при миграции");
+  assert.equal(ev(kept, "state.settings.settingsVersion"), 2);
 });
 
 test("настройки с актуальной версией не перезаписываются", async () => {
