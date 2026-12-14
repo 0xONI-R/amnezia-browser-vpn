@@ -310,6 +310,11 @@ function publicState() {
   return {
     enabled: !!s.enabled,
     autoConnect: !!s.autoConnect,
+    // Без этих двух полей попап не мог показать реальное состояние переключателей:
+    // renderSettings получал undefined и через 4 с после клика возвращал переключатель
+    // MTU в «включено», а сохранённое значение некуда было записать.
+    mtuAuto: s.mtuAuto !== false,
+    mtu: Number(s.mtu) || 0,
     mode: effectiveMode(s), // выводится из списков, отдельного переключателя нет
     helperVersion: state.helperVersion,
     whitelist: s.whitelist,

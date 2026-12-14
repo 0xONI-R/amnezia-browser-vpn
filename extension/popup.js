@@ -331,6 +331,9 @@ function bindSwitch(el, key) {
       state = res.state;
       renderTop();
       renderHome();
+      // карточку настроек тоже перерисовываем: так видно, что сохранилось именно
+      // то, что человек выбрал, а не то, что попап нарисовал раньше
+      renderSettings();
     }
   });
 }
