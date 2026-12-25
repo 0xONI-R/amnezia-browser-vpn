@@ -75,7 +75,10 @@ if curl -fsSL -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" 2>/dev/null; then
     exit 1
   fi
 else
-  echo "! SHA256SUMS не скачался, продолжаю без проверки" >&2
+  echo "error: SHA256SUMS не скачался из релиза — проверить целостность бинаря невозможно." >&2
+  echo "       Установка прервана (fail-closed). Проверьте сеть/прокси и повторите;" >&2
+  echo "       вручную: $BASE/SHA256SUMS" >&2
+  exit 1
 fi
 
 if [[ "${DRY_RUN:-0}" == "1" ]]; then
