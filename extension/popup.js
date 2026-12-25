@@ -891,7 +891,7 @@ $("#btnUpdateHelper").addEventListener("click", async () => {
 
 $("#btnDownloadAddon").addEventListener("click", () => {
   const u = state && state.updates;
-  const url = (u && u.pageUrl) || "https://github.com/RoninOnis/amnezia-browser-vpn/releases/latest";
+  const url = (u && u.pageUrl) || "https://github.com/0xONI-R/amnezia-browser-vpn/releases/latest";
   browser.tabs.create({ url });
 });
 

@@ -4,7 +4,7 @@
  * (extension/tests/install-guide.test.mjs) и не держать формулировки в popup.js.
  */
 
-const RELEASE_BASE = "https://github.com/RoninOnis/amnezia-browser-vpn/releases/latest/download";
+const RELEASE_BASE = "https://github.com/0xONI-R/amnezia-browser-vpn/releases/latest/download";
 
 const GUIDES = {
   win: {
@@ -106,7 +106,7 @@ function installGuide(platformOs) {
     ...guide,
     platform: GUIDES[key] ? key : "unknown",
     downloadUrls: guide.files.map((name) => `${RELEASE_BASE}/${name}`),
-    issuesUrl: "https://github.com/RoninOnis/amnezia-browser-vpn/issues",
+    issuesUrl: "https://github.com/0xONI-R/amnezia-browser-vpn/issues",
   };
 }
 

@@ -1,4 +1,4 @@
-module github.com/RoninOnis/awgbv
+module github.com/0xONI-R/amnezia-browser-vpn/helper
 
 go 1.25.0
 

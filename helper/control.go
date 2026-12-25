@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -236,7 +237,9 @@ func (d *Daemon) handle(conn net.Conn) {
 		writeResp(conn, response{OK: false, Error: "bad json"})
 		return
 	}
-	if req.Token != d.token {
+	// Сравнение постоянного времени: обычное != даёт ранний выход на первом
+	// несовпавшем байте и позволяет подбирать токен по времени ответа.
+	if subtle.ConstantTimeCompare([]byte(req.Token), []byte(d.token)) != 1 {
 		writeResp(conn, response{OK: false, Error: "unauthorised"})
 		return
 	}
