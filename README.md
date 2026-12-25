@@ -38,6 +38,8 @@ awgbv (Go, без root и TUN): amneziawg-go + gVisor netstack → SOCKS5 на 1
 
 ## Установка
 
+Нужен Firefox 140+ (требование `data_collection_permissions` в манифесте).
+
 **1. Помощник** — один файл, без клонирования репозитория и без прав администратора:
 
 ```bash
@@ -169,7 +171,7 @@ connect: no handshake on port 443 mtu 1240 (UDP may be blocked)     # не пр�
 | Симптом | Причина и лечение |
 |---|---|
 | В попапе «No such native application awgbv» | Манифеста нет там, где его ищет Firefox. Обычно: установщик запускали через **sudo** (уехал в `/root`) или snap-Firefox (манифест и бинарь должны быть в `~/snap/firefox/common/`). Проверка: `ls -l ~/.mozilla/native-messaging-hosts/ ~/snap/firefox/common/.mozilla/native-messaging-hosts/` |
-| Туннель подключён, но IP не меняется | Расширению не выдан доступ «Access your data for all websites»: без host permissions `proxy.onRequest` не срабатывает молча |
+| Туннель подключён, но IP не меняется | При первом включении Firefox спрашивает доступ «Access your data for all sites» — его нужно разрешить. Без разрешения `proxy.onRequest` не регистрируется, и расширение честно пишет об этом в попапе |
 | Сайт в списке, но идёт напрямую | Запись в «Напрямую» перебивает «Через VPN». Быстрая проверка — переключатель «Этот сайт» на «Главной» |
 | `state: connecting` дольше ~10 с | Сервер не отвечает на handshake: проверьте, что он жив и ключ не отозван. Если рядом корпоративный VPN — почти наверняка наружу пускают только UDP 443, нужен спутник |
 | В сети с корпоративным VPN не поднимается совсем | `ping` ничего не значит: AnyConnect глушит ICMP, но открывает UDP 443. Проверка: `awgbv --foreground --port 443 --connect ./profile.conf` |

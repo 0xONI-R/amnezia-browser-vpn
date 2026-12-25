@@ -1,0 +1,144 @@
+{
+  "extensionName": {
+    "message": "Amnezia Browser VPN",
+    "description": "Extension name"
+  },
+  "extensionDescription": {
+    "message": "Browser-scoped AmneziaWG: a tunnel through a local helper with per-site split tunnelling."
+  },
+  "actionTitle": {
+    "message": "Amnezia Browser VPN"
+  },
+  "actionTitleOn": {
+    "message": "Amnezia Browser VPN: on"
+  },
+  "tabHome": {
+    "message": "Home"
+  },
+  "tabServers": {
+    "message": "Servers"
+  },
+  "tabSites": {
+    "message": "Sites"
+  },
+  "tabSettings": {
+    "message": "Settings"
+  },
+  "statReceived": {
+    "message": "Received"
+  },
+  "statSent": {
+    "message": "Sent"
+  },
+  "statUptime": {
+    "message": "Uptime"
+  },
+  "sectionServer": {
+    "message": "Server"
+  },
+  "sectionThisSite": {
+    "message": "This site"
+  },
+  "sectionConnections": {
+    "message": "Connections"
+  },
+  "sectionAddKey": {
+    "message": "Add a key"
+  },
+  "sectionSplit": {
+    "message": "Split tunnelling"
+  },
+  "sectionBehaviour": {
+    "message": "Behaviour"
+  },
+  "sectionHelper": {
+    "message": "Helper"
+  },
+  "sectionUpdates": {
+    "message": "Updates"
+  },
+  "sectionAbout": {
+    "message": "About"
+  },
+  "sectionBulk": {
+    "message": "Paste a list"
+  },
+  "siteModeAuto": {
+    "message": "Auto"
+  },
+  "siteModeTunnel": {
+    "message": "Via VPN"
+  },
+  "siteModeDirect": {
+    "message": "Direct"
+  },
+  "siteHint": {
+    "message": "applies to the current tab only"
+  },
+  "btnReconnect": {
+    "message": "reconnect"
+  },
+  "btnAddKey": {
+    "message": "Add a vpn:// key"
+  },
+  "btnAddProfile": {
+    "message": "Add profile"
+  },
+  "btnSave": {
+    "message": "Save"
+  },
+  "btnClearList": {
+    "message": "Clear list"
+  },
+  "btnInstall": {
+    "message": "Install helper"
+  },
+  "btnRestart": {
+    "message": "Restart"
+  },
+  "btnQuit": {
+    "message": "Stop"
+  },
+  "btnCheck": {
+    "message": "Check"
+  },
+  "btnUpdateHelper": {
+    "message": "Update helper"
+  },
+  "btnDownloadAddon": {
+    "message": "Download update"
+  },
+  "heroDisconnected": {
+    "message": "Disconnected"
+  },
+  "heroProtected": {
+    "message": "Protected"
+  },
+  "heroConnecting": {
+    "message": "Connecting…"
+  },
+  "heroError": {
+    "message": "Error"
+  },
+  "heroNotConnected": {
+    "message": "Not connected"
+  },
+  "heroSubClick": {
+    "message": "click to connect"
+  },
+  "heroSubNoProfile": {
+    "message": "no profile — add a key on the Servers tab"
+  },
+  "heroSubToggling": {
+    "message": "trying ports and MTU…"
+  },
+  "heroSubHelperDown": {
+    "message": "helper is not responding"
+  },
+  "permissionDenied": {
+    "message": "Without site access Firefox cannot route traffic through the VPN. Allow access and press the button again."
+  },
+  "permissionRequired": {
+    "message": "No site access permission: open the extension and press the button to grant it."
+  }
+}

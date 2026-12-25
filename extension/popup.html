@@ -21,7 +21,7 @@
     <section class="screen active" id="screen-home">
       <div id="alertBox" class="alert hidden">
         <span id="alertText"></span>
-        <button class="btn small" id="alertInstall">Установить помощник</button>
+        <button class="btn small" id="alertInstall" data-i18n="btnInstall">Установить помощник</button>
       </div>
 
       <div class="hero">
@@ -30,39 +30,39 @@
         </button>
         <div class="hero-label" id="heroLabel">Отключено</div>
         <div class="hero-sub" id="heroSub">нажмите, чтобы подключиться</div>
-        <button class="btn accent" id="btnFirstKey" hidden>Добавить ключ vpn://</button>
+        <button class="btn accent" id="btnFirstKey" hidden data-i18n="btnAddKey">Добавить ключ vpn://</button>
       </div>
 
       <div class="stats">
-        <div class="stat"><div class="k">Принято</div><div class="v" id="statRx">—</div></div>
-        <div class="stat"><div class="k">Отдано</div><div class="v" id="statTx">—</div></div>
-        <div class="stat"><div class="k">Аптайм</div><div class="v" id="statUp">—</div></div>
+        <div class="stat"><div class="k" data-i18n="statReceived">Принято</div><div class="v" id="statRx">—</div></div>
+        <div class="stat"><div class="k" data-i18n="statSent">Отдано</div><div class="v" id="statTx">—</div></div>
+        <div class="stat"><div class="k" data-i18n="statUptime">Аптайм</div><div class="v" id="statUp">—</div></div>
       </div>
 
       <div class="card" style="margin-top:14px">
         <div class="row between">
-          <h2 style="margin:0">Сервер</h2>
-          <button class="btn small ghost" id="btnReconnect">переподключить</button>
+          <h2 style="margin:0" data-i18n="sectionServer">Сервер</h2>
+          <button class="btn small ghost" id="btnReconnect" data-i18n="btnReconnect">переподключить</button>
         </div>
         <div class="mono" id="serverLine" style="margin-top:8px">не выбран</div>
         <div class="hint" id="serverMeta"></div>
       </div>
 
       <div class="card">
-        <h2>Этот сайт</h2>
+        <h2 data-i18n="sectionThisSite">Этот сайт</h2>
         <div class="mono" id="siteHost">—</div>
         <div class="site-switch" id="siteSwitch">
-          <button data-value="auto" class="active">Авто</button>
-          <button data-value="tunnel">Через VPN</button>
-          <button data-value="direct">Напрямую</button>
+          <button data-value="auto" class="active" data-i18n="siteModeAuto">Авто</button>
+          <button data-value="tunnel" data-i18n="siteModeTunnel">Через VPN</button>
+          <button data-value="direct" data-i18n="siteModeDirect">Напрямую</button>
         </div>
-        <div class="hint" id="siteHint">действует только для текущей вкладки</div>
+        <div class="hint" id="siteHint" data-i18n="siteHint">действует только для текущей вкладки</div>
       </div>
     </section>
 
     <!-- ---------------------------------------------------------- Серверы -->
     <section class="screen" id="screen-servers">
-      <h2>Подключения</h2>
+      <h2 data-i18n="sectionConnections">Подключения</h2>
 
       <div class="card" id="firstSteps">
         <h2 style="margin:0 0 6px">С чего начать</h2>
@@ -80,10 +80,10 @@
       <div id="serverList"></div>
 
       <div class="card" style="margin-top:10px">
-        <h2>Добавить ключ</h2>
+        <h2 data-i18n="sectionAddKey">Добавить ключ</h2>
         <textarea id="newLink" placeholder="vpn://AAAK…" spellcheck="false"></textarea>
         <div class="row" style="margin-top:8px">
-          <button class="btn accent" id="btnAddProfile">Добавить профиль</button>
+          <button class="btn accent" id="btnAddProfile" data-i18n="btnAddProfile">Добавить профиль</button>
           <span class="hint" id="addHint"></span>
         </div>
         <p class="hint">В приложении Amnezia: «Поделиться» → скопировать ссылку <span class="mono">vpn://…</span></p>
@@ -93,7 +93,7 @@
     <!-- ------------------------------------------------------------ Сайты -->
     <section class="screen" id="screen-sites">
       <div class="row between" style="margin-bottom:8px">
-        <h2 style="margin:0">Раздельное туннелирование</h2>
+        <h2 style="margin:0" data-i18n="sectionSplit">Раздельное туннелирование</h2>
         <span class="badge accent" id="modeBadge">—</span>
       </div>
 
@@ -112,11 +112,11 @@
       <div class="list" id="sitesList"></div>
 
       <div class="card" style="margin-top:14px">
-        <h2>Вставить списком</h2>
+        <h2 data-i18n="sectionBulk">Вставить списком</h2>
         <textarea id="sitesBulk" placeholder="по одному домену в строке" spellcheck="false"></textarea>
         <div class="row" style="margin-top:8px">
-          <button class="btn" id="btnSaveBulk">Сохранить</button>
-          <button class="btn ghost" id="btnClearList">Очистить список</button>
+          <button class="btn" id="btnSaveBulk" data-i18n="btnSave">Сохранить</button>
+          <button class="btn ghost" id="btnClearList" data-i18n="btnClearList">Очистить список</button>
           <span class="hint" id="bulkHint"></span>
         </div>
       </div>
@@ -125,7 +125,7 @@
   <!-- -------------------------------------------------------- Настройки -->
   <section class="screen" id="screen-settings">
       <div class="card">
-        <h2>Поведение</h2>
+        <h2 data-i18n="sectionBehaviour">Поведение</h2>
         <div class="row between" style="margin-bottom:10px">
           <span>Подключаться при запуске браузера</span>
           <label class="switch"><input type="checkbox" id="autoConnect"><span class="slider"></span></label>
@@ -139,13 +139,13 @@
           <input type="number" id="listenPort" min="0" max="65535" step="1" value="0">
         </label>
         <div class="row" style="margin-top:10px">
-          <button class="btn primary" id="btnSavePrefs">Сохранить</button>
+          <button class="btn primary" id="btnSavePrefs" data-i18n="btnSave">Сохранить</button>
           <span class="hint" id="prefsHint"></span>
         </div>
       </div>
 
       <div class="card">
-        <h2>Помощник</h2>
+        <h2 data-i18n="sectionHelper">Помощник</h2>
         <p class="hint" id="helperMissingHint" style="margin:0 0 10px"></p>
         <div class="kv"><span class="k">Состояние</span><span id="hState">—</span></div>
         <div class="kv"><span class="k">Версия</span><span class="mono" id="hVersion">—</span></div>
@@ -153,27 +153,27 @@
         <div class="kv"><span class="k">MTU</span><span id="hMtu">—</span></div>
         <div class="kv"><span class="k">Последняя попытка</span><span id="hAttempt">—</span></div>
         <div class="row wrap" style="margin-top:10px; gap:8px">
-          <button class="btn accent" id="btnInstall">Установить помощник</button>
-          <button class="btn" id="btnRestart">Перезапустить</button>
-          <button class="btn danger" id="btnQuit">Остановить</button>
+          <button class="btn accent" id="btnInstall" data-i18n="btnInstall">Установить помощник</button>
+          <button class="btn" id="btnRestart" data-i18n="btnRestart">Перезапустить</button>
+          <button class="btn danger" id="btnQuit" data-i18n="btnQuit">Остановить</button>
         </div>
         <p class="hint">Лог: <span class="mono" id="hLogPath">—</span></p>
       </div>
 
       <div class="card">
-        <h2>Обновления</h2>
+        <h2 data-i18n="sectionUpdates">Обновления</h2>
         <div class="kv"><span class="k">Аддон</span><span id="updAddon">—</span></div>
         <div class="kv"><span class="k">Помощник</span><span id="updHelper">—</span></div>
         <p class="hint" id="updHint" style="margin:8px 0 0"></p>
         <div class="row wrap" style="margin-top:10px; gap:8px">
-          <button class="btn" id="btnCheckUpdates">Проверить</button>
-          <button class="btn accent" id="btnUpdateHelper" hidden>Обновить помощника</button>
-          <button class="btn accent" id="btnDownloadAddon" hidden>Скачать обновление</button>
+          <button class="btn" id="btnCheckUpdates" data-i18n="btnCheck">Проверить</button>
+          <button class="btn accent" id="btnUpdateHelper" hidden data-i18n="btnUpdateHelper">Обновить помощника</button>
+          <button class="btn accent" id="btnDownloadAddon" hidden data-i18n="btnDownloadAddon">Скачать обновление</button>
         </div>
       </div>
 
       <div class="card">
-        <h2>О расширении</h2>
+        <h2 data-i18n="sectionAbout">О расширении</h2>
         <div class="kv"><span class="k">Версия</span><span class="mono" id="xVersion">—</span></div>
         <div class="kv"><span class="k">Туннель</span><span>только браузер</span></div>
         <p class="hint">AmneziaWG в user space: без TUN, без прав администратора, системные маршруты не меняются.</p>
@@ -213,19 +213,19 @@
   <nav class="tabbar" id="tabbar">
     <button data-screen="home" class="active">
       <svg viewBox="0 0 24 24"><rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4.2"/><path d="M8.9 16.2l3.1-8.2 3.1 8.2"/><path d="M10.1 13.6h3.8"/></svg>
-      Главная
+      <span data-i18n="tabHome">Главная</span>
     </button>
     <button data-screen="servers">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
-      Серверы
+      <span data-i18n="tabServers">Серверы</span>
     </button>
     <button data-screen="sites">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 2.5 15 0 18-2.5-3-2.5-15.5 0-18Z"/></svg>
-      Сайты
+      <span data-i18n="tabSites">Сайты</span>
     </button>
     <button data-screen="settings">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.0"/><path d="M12.00 6.00L12.00 3.70"/><path d="M17.20 9.00L19.19 7.85"/><path d="M17.20 15.00L19.19 16.15"/><path d="M12.00 18.00L12.00 20.30"/><path d="M6.80 15.00L4.81 16.15"/><path d="M6.80 9.00L4.81 7.85"/><circle cx="12" cy="12" r="2.6"/></svg>
-      Настройки
+      <span data-i18n="tabSettings">Настройки</span>
     </button>
   </nav>
 </div>

@@ -12,6 +12,17 @@ const NATIVE_HOST = "awgbv";
 const STATE_KEY = "settings";
 const POLL_ALARM = "awgbv-poll";
 const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\]|.*\.local|.*\.localhost)$/i;
+const HOST_ORIGINS = { origins: ["<all_urls>"] };
+
+// Строки для пользователя берём из _locales; запасной вариант — русский текст.
+function t(key, fallback) {
+  try {
+    const value = browser.i18n && browser.i18n.getMessage && browser.i18n.getMessage(key);
+    return value || fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
 
 const SETTINGS_VERSION = 2;
 
@@ -66,6 +77,7 @@ const state = {
   updates: null,      // результат проверки версий аддона и хелпера
   updatingHelper: false, // идёт обновление хелпера
   lastHelperUpdate: null, // {at, ok, from, to, error}
+  hostPermission: true, // доступ к сайтам выдан (проверяется ниже, см. syncHostPermission)
 };
 
 const HOST_MISSING = /no such native application|native application .* not found|No such native/i;
@@ -271,11 +283,80 @@ function onProxyRequest(details) {
   return useTunnelFor(host, details.tabId) ? socksInfo() : { type: "direct" };
 }
 
-browser.proxy.onRequest.addListener(onProxyRequest, { urls: ["<all_urls>"] });
+// host_permissions больше не запрашиваются при установке: доступ к сайтам —
+// необязательное разрешение (optional_host_permissions). Слушатель proxy.onRequest
+// регистрируем ТОЛЬКО когда разрешение выдано: без него Firefox слушатель не
+// вызывает, а туннель при этом выглядит поднятым и «ничего не проксирует».
+let proxyListenerRegistered = false;
+let hostPermission = true; // до syncHostPermission(): тесты и Firefox без permissions API
+
+function registerProxyListener() {
+  if (proxyListenerRegistered) return;
+  proxyListenerRegistered = true;
+  browser.proxy.onRequest.addListener(onProxyRequest, { urls: ["<all_urls>"] });
+}
+
+function unregisterProxyListener() {
+  if (!proxyListenerRegistered) return;
+  proxyListenerRegistered = false;
+  try {
+    browser.proxy.onRequest.removeListener(onProxyRequest);
+  } catch (err) {
+    /* слушателя уже нет */
+  }
+}
+
+async function checkHostPermission() {
+  if (!browser.permissions || !browser.permissions.contains) return true;
+  try {
+    return await browser.permissions.contains(HOST_ORIGINS);
+  } catch (err) {
+    return false;
+  }
+}
+
+async function syncHostPermission() {
+  hostPermission = await checkHostPermission();
+  state.hostPermission = hostPermission;
+  if (hostPermission) registerProxyListener();
+  else unregisterProxyListener();
+  return hostPermission;
+}
+
+function permissionError() {
+  return t(
+    "permissionRequired",
+    "Нет разрешения на доступ к сайтам: откройте расширение и нажмите кнопку, чтобы выдать доступ."
+  );
+}
+
 browser.proxy.onError.addListener((err) => {
   state.lastError = "proxy: " + ((err && err.message) || err);
   console.error("proxy error", err);
 });
+
+if (!browser.permissions || !browser.permissions.contains) {
+  // Старый Firefox и тестовые заглушки: разрешение считаем выданным.
+  registerProxyListener();
+} else {
+  syncHostPermission();
+  browser.permissions.onAdded.addListener(() => {
+    syncHostPermission().then((granted) => {
+      // Разрешение выдали (в т.ч. когда попап закрылся на время запроса):
+      // если туннель был включён, поднимаем его.
+      if (granted && state.settings.enabled && state.settings.autoConnect) ensureTunnel();
+    });
+  });
+  browser.permissions.onRemoved.addListener(() => {
+    syncHostPermission().then(async (granted) => {
+      if (granted) return;
+      state.lastError = permissionError();
+      if (state.settings.enabled) await saveSettings({ enabled: false });
+      await doDisconnect().catch(() => {});
+      notifyUI();
+    });
+  });
+}
 
 /* ------------------------------------------------------------------- badge */
 
@@ -296,7 +377,9 @@ function updateBadge() {
   browser.action.setBadgeText({ text }).catch(() => {});
   browser.action.setBadgeBackgroundColor({ color }).catch(() => {});
   browser.action.setTitle({
-    title: text === "ON" ? "Amnezia Browser VPN: включён" : "Amnezia Browser VPN",
+    title: text === "ON"
+      ? t("actionTitleOn", "Amnezia Browser VPN: включён")
+      : t("actionTitle", "Amnezia Browser VPN"),
   }).catch(() => {});
 }
 
@@ -338,6 +421,7 @@ function publicState() {
     updates: state.updates,
     updatingHelper: state.updatingHelper,
     lastHelperUpdate: state.lastHelperUpdate,
+    hostPermission: state.hostPermission,
   };
 }
 
@@ -531,6 +615,16 @@ async function refreshActiveProfile() {
 }
 
 async function connectOnce() {
+  // Без разрешения на доступ к сайтам proxy.onRequest не зарегистрирован —
+  // поднимать туннель бессмысленно, говорим об этом прямо.
+  if (!hostPermission) {
+    const error = permissionError();
+    state.lastError = error;
+    state.tunnel = { ...state.tunnel, running: false, state: "error", error };
+    updateBadge();
+    notifyUI();
+    return { ok: false, error };
+  }
   const profile = await refreshActiveProfile();
   if (!profile) return { ok: false, error: "нет сохранённого профиля — добавьте vpn:// ссылку" };
   const listen = state.settings.listenPort
@@ -559,6 +653,7 @@ async function connectOnce() {
 async function ensureTunnel() {
   const s = state.settings;
   if (!s.enabled || !s.autoConnect) return { skipped: "off" };
+  if (!hostPermission) return { skipped: "permission" };
   if (!activeProfile()) return { skipped: "no-profile" };
   // «connecting» — это тоже «работает»: хелпер прямо сейчас перебирает порт и MTU.
   // Если считать это за простой, сторож запускает новое подключение и обрывает перебор.
@@ -818,6 +913,13 @@ browser.alarms.onAlarm.addListener(async (alarm) => {
 // Event page may be re-spawned at any time: settings must be loaded before the
 // first proxy decision, so keep a promise the listener can rely on.
 const ready = loadSettings().then(async () => {
+  // Разрешение проверяем после загрузки настроек: «включено», но без доступа к
+  // сайтам — это обман (трафик идёт напрямую), поэтому снимаем флаг и говорим почему.
+  await syncHostPermission();
+  if (!hostPermission && state.settings.enabled) {
+    state.lastError = permissionError();
+    await saveSettings({ enabled: false });
+  }
   try {
     const info = await browser.runtime.getPlatformInfo();
     state.platformOs = info && info.os ? info.os : "";

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Amnezia Browser VPN",
+  "default_locale": "ru",
+  "name": "__MSG_extensionName__",
   "version": "0.3.12",
-  "description": "AmneziaWG только для браузера: туннель через локальный хелпер, раздельное туннелирование по сайтам.",
+  "description": "__MSG_extensionDescription__",
   "browser_specific_settings": {
     "gecko": {
       "id": "awgbv@0xoni.ru",
-      "strict_min_version": "115.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
       }
@@ -27,7 +28,7 @@
       "background.js"
     ]
   },
-  "host_permissions": [
+  "optional_host_permissions": [
     "<all_urls>"
   ],
   "action": {

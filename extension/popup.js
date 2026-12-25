@@ -12,8 +12,51 @@ let currentTabId = null;
 let currentHost = "";
 let activeList = "whitelist"; // какой список открыт на экране «Сайты»
 let currentScreen = "home";
+// Сообщение об отказе в доступе к сайтам: живёт в попапе, потому что render()
+// перерисовывает алерт из состояния фона каждые 4 с.
+let permissionNotice = "";
 
 /* ------------------------------------------------------------- утилиты */
+
+// Строки интерфейса берутся из _locales; русский текст в разметке остаётся
+// запасным вариантом и единственным там, где browser.i18n нет (тесты).
+function msg(key, fallback) {
+  try {
+    const value = browser.i18n && browser.i18n.getMessage && browser.i18n.getMessage(key);
+    return value || fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function applyI18n() {
+  if (!browser.i18n || !browser.i18n.getMessage) return;
+  try {
+    const lang = browser.i18n.getUILanguage && browser.i18n.getUILanguage();
+    if (lang && document.documentElement) document.documentElement.lang = lang;
+  } catch (err) {
+    /* язык интерфейса — не критично */
+  }
+  for (const node of $$("[data-i18n]")) {
+    const text = msg(node.getAttribute("data-i18n"), "");
+    if (text) node.textContent = text;
+  }
+}
+
+// Разрешение на доступ к сайтам спрашиваем ТОЛЬКО из обработчика клика: Firefox
+// принимает permissions.request лишь по жесту пользователя. Без него proxy.onRequest
+// не регистрируется, и туннель ничего бы не проксировал.
+const PROXY_ORIGINS = { origins: ["<all_urls>"] };
+
+async function ensureSiteAccess() {
+  if (!browser.permissions || !browser.permissions.request) return true;
+  try {
+    if (await browser.permissions.contains(PROXY_ORIGINS)) return true;
+    return !!(await browser.permissions.request(PROXY_ORIGINS));
+  } catch (err) {
+    return false;
+  }
+}
 
 function fmtBytes(n) {
   if (!n) return "0 Б";
@@ -102,15 +145,15 @@ function renderHome() {
 
   const label = $("#heroLabel");
   if (!s.enabled) {
-    label.textContent = "Отключено";
+    label.textContent = msg("heroDisconnected", "Отключено");
   } else if (t.state === "connected") {
-    label.textContent = "Защищено";
+    label.textContent = msg("heroProtected", "Защищено");
   } else if (t.state === "connecting") {
-    label.textContent = "Подключение…";
+    label.textContent = msg("heroConnecting", "Подключение…");
   } else if (t.state === "error") {
-    label.textContent = "Ошибка";
+    label.textContent = msg("heroError", "Ошибка");
   } else {
-    label.textContent = "Не подключено";
+    label.textContent = msg("heroNotConnected", "Не подключено");
   }
 
   const hasProfile = !!(s.profiles && s.profiles.length);
@@ -120,14 +163,14 @@ function renderHome() {
   const sub = $("#heroSub");
   if (!hasProfile) {
     // «нажмите, чтобы подключиться» без профиля — обещание, которого не будет
-    sub.textContent = "профиля нет — добавьте ключ на вкладке «Серверы»";
+    sub.textContent = msg("heroSubNoProfile", "профиля нет — добавьте ключ на вкладке «Серверы»");
   } else if (t.state === "connecting") {
     // пока хелпер перебирает порт и MTU, socksPort ещё 0 — сказать «не отвечает» значит
     // показывать ошибку на каждом подключении
-    sub.textContent = "перебираю порт и MTU…";
+    sub.textContent = msg("heroSubToggling", "перебираю порт и MTU…");
   } else if (s.enabled && t.socksPort) sub.textContent = `SOCKS5 127.0.0.1:${t.socksPort}`;
-  else if (s.enabled) sub.textContent = "помощник не отвечает";
-  else sub.textContent = "нажмите, чтобы подключиться";
+  else if (s.enabled) sub.textContent = msg("heroSubHelperDown", "помощник не отвечает");
+  else sub.textContent = msg("heroSubClick", "нажмите, чтобы подключиться");
 
   $("#statRx").textContent = t.running ? fmtBytes(t.rxBytes) : "—";
   $("#statTx").textContent = t.running ? fmtBytes(t.txBytes) : "—";
@@ -159,6 +202,10 @@ function renderHome() {
     alertBox.classList.remove("hidden");
   } else if (s.lastError) {
     alertText.textContent = s.lastError;
+    installBtn.classList.add("hidden");
+    alertBox.classList.remove("hidden");
+  } else if (permissionNotice) {
+    alertText.textContent = permissionNotice;
     installBtn.classList.add("hidden");
     alertBox.classList.remove("hidden");
   } else if (!s.profiles.length) {
@@ -523,7 +570,17 @@ $("#heroBtn").addEventListener("click", async () => {
     setHint("#addHint", "вставьте сюда ключ vpn:// — он начинается с vpn://", "warn");
     return;
   }
-  const res = await send("setEnabled", { value: !state.enabled });
+  const turningOn = !state.enabled;
+  if (turningOn && !(await ensureSiteAccess())) {
+    permissionNotice = msg(
+      "permissionDenied",
+      "Без доступа к сайтам браузер не может направлять трафик через VPN. Разрешите доступ и нажмите кнопку ещё раз."
+    );
+    render();
+    return;
+  }
+  permissionNotice = "";
+  const res = await send("setEnabled", { value: turningOn });
   if (res && res.ok === false && res.error) {
     // Пишем в текстовый узел: textContent на контейнере сносил <span id=alertText> и
     // кнопку установки, после чего следующий render() падал на null и попап замирал.
@@ -538,6 +595,15 @@ $("#heroBtn").addEventListener("click", async () => {
 });
 
 $("#btnReconnect").addEventListener("click", async () => {
+  if (!(await ensureSiteAccess())) {
+    permissionNotice = msg(
+      "permissionDenied",
+      "Без доступа к сайтам браузер не может направлять трафик через VPN. Разрешите доступ и нажмите кнопку ещё раз."
+    );
+    render();
+    return;
+  }
+  permissionNotice = "";
   await send("disconnect");
   await send("setEnabled", { value: true });
   await refresh();
@@ -903,6 +969,7 @@ browser.runtime.onMessage.addListener((msg) => {
 });
 
 async function init() {
+  applyI18n();
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab) {
     currentTabId = tab.id;

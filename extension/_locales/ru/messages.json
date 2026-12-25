@@ -1,0 +1,144 @@
+{
+  "extensionName": {
+    "message": "Amnezia Browser VPN",
+    "description": "Название расширения"
+  },
+  "extensionDescription": {
+    "message": "AmneziaWG только для браузера: туннель через локальный помощник, раздельное туннелирование по сайтам."
+  },
+  "actionTitle": {
+    "message": "Amnezia Browser VPN"
+  },
+  "actionTitleOn": {
+    "message": "Amnezia Browser VPN: включён"
+  },
+  "tabHome": {
+    "message": "Главная"
+  },
+  "tabServers": {
+    "message": "Серверы"
+  },
+  "tabSites": {
+    "message": "Сайты"
+  },
+  "tabSettings": {
+    "message": "Настройки"
+  },
+  "statReceived": {
+    "message": "Принято"
+  },
+  "statSent": {
+    "message": "Отдано"
+  },
+  "statUptime": {
+    "message": "Аптайм"
+  },
+  "sectionServer": {
+    "message": "Сервер"
+  },
+  "sectionThisSite": {
+    "message": "Этот сайт"
+  },
+  "sectionConnections": {
+    "message": "Подключения"
+  },
+  "sectionAddKey": {
+    "message": "Добавить ключ"
+  },
+  "sectionSplit": {
+    "message": "Раздельное туннелирование"
+  },
+  "sectionBehaviour": {
+    "message": "Поведение"
+  },
+  "sectionHelper": {
+    "message": "Помощник"
+  },
+  "sectionUpdates": {
+    "message": "Обновления"
+  },
+  "sectionAbout": {
+    "message": "О расширении"
+  },
+  "sectionBulk": {
+    "message": "Вставить списком"
+  },
+  "siteModeAuto": {
+    "message": "Авто"
+  },
+  "siteModeTunnel": {
+    "message": "Через VPN"
+  },
+  "siteModeDirect": {
+    "message": "Напрямую"
+  },
+  "siteHint": {
+    "message": "действует только для текущей вкладки"
+  },
+  "btnReconnect": {
+    "message": "переподключить"
+  },
+  "btnAddKey": {
+    "message": "Добавить ключ vpn://"
+  },
+  "btnAddProfile": {
+    "message": "Добавить профиль"
+  },
+  "btnSave": {
+    "message": "Сохранить"
+  },
+  "btnClearList": {
+    "message": "Очистить список"
+  },
+  "btnInstall": {
+    "message": "Установить помощник"
+  },
+  "btnRestart": {
+    "message": "Перезапустить"
+  },
+  "btnQuit": {
+    "message": "Остановить"
+  },
+  "btnCheck": {
+    "message": "Проверить"
+  },
+  "btnUpdateHelper": {
+    "message": "Обновить помощника"
+  },
+  "btnDownloadAddon": {
+    "message": "Скачать обновление"
+  },
+  "heroDisconnected": {
+    "message": "Отключено"
+  },
+  "heroProtected": {
+    "message": "Защищено"
+  },
+  "heroConnecting": {
+    "message": "Подключение…"
+  },
+  "heroError": {
+    "message": "Ошибка"
+  },
+  "heroNotConnected": {
+    "message": "Не подключено"
+  },
+  "heroSubClick": {
+    "message": "нажмите, чтобы подключиться"
+  },
+  "heroSubNoProfile": {
+    "message": "профиля нет — добавьте ключ на вкладке «Серверы»"
+  },
+  "heroSubToggling": {
+    "message": "перебираю порт и MTU…"
+  },
+  "heroSubHelperDown": {
+    "message": "помощник не отвечает"
+  },
+  "permissionDenied": {
+    "message": "Без доступа к сайтам браузер не может направлять трафик через VPN. Разрешите доступ и нажмите кнопку ещё раз."
+  },
+  "permissionRequired": {
+    "message": "Нет разрешения на доступ к сайтам: откройте расширение и нажмите кнопку, чтобы выдать доступ."
+  }
+}
