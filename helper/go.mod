@@ -3,7 +3,7 @@ module github.com/RoninOnis/awgbv
 go 1.25.0
 
 require (
-	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260828
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261221
 	github.com/things-go/go-socks5 v0.0.5
 	golang.org/x/sys v0.36.0
 )
