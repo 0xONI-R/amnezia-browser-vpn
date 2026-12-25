@@ -1,0 +1,128 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия релиза без префикса v (например 0.3.12)"
+        required: true
+        type: string
+      prerelease:
+        description: "Пометить релиз как pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Determine and verify version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then
+            echo "error: bad version '$VERSION' (expected x.y or x.y.z)" >&2
+            exit 1
+          fi
+          MANIFEST_VERSION="$(python3 -c 'import json; print(json.load(open("extension/manifest.json"))["version"])')"
+          if [[ "$MANIFEST_VERSION" != "$VERSION" ]]; then
+            echo "error: extension/manifest.json version $MANIFEST_VERSION != $VERSION" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Tests
+        run: |
+          set -euo pipefail
+          (cd helper && go test -race ./...)
+          node --test extension/tests/*.test.mjs
+
+      - name: Build Go binaries (linux/windows, amd64/arm64)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: ./install/build.sh
+
+      - name: Build .xpi
+        id: xpi
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          AMO_API_KEY: ${{ secrets.AMO_API_KEY }}
+          AMO_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/unsigned
+          OUT="dist/unsigned/amnezia-browser-vpn-$VERSION-unsigned.xpi"
+          # Только файлы из git, без тестов и служебного .amo-upload-uuid.
+          git ls-files extension | grep -v '^extension/tests/' > /tmp/xpi-files.txt
+          python3 - "$OUT" <<'PY'
+          import sys, zipfile
+          out = sys.argv[1]
+          files = [ln.strip() for ln in open("/tmp/xpi-files.txt") if ln.strip()]
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for f in files:
+                  z.write(f, f[len("extension/"):])
+          print(f"built {out} ({len(files)} files)")
+          PY
+          XPI_ARGS=(--xpi "$OUT")
+          if [[ -n "$AMO_API_KEY" && -n "$AMO_API_SECRET" ]]; then
+            ./install/sign.sh
+            SIGNED="$(find dist/signed -maxdepth 1 -name "*$VERSION*.xpi" -print | sort | tail -1)"
+            test -n "$SIGNED"
+            echo "using signed xpi: $SIGNED"
+            XPI_ARGS=()
+          else
+            echo "warning: AMO_API_KEY/AMO_API_SECRET не заданы — релиз получит неподписанный .xpi" >&2
+          fi
+          # release.py принимает --xpi для неподписанного тестового релиза;
+          # подписанный .xpi он находит сам в dist/signed/.
+          printf 'args=%s\n' "${XPI_ARGS[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release (scripts/release.py)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          XPI_ARGS: ${{ steps.xpi.outputs.args }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.hermes"
+          printf '%s' "$GH_TOKEN" > "$HOME/.hermes/github_token_0xoni-r"
+          chmod 600 "$HOME/.hermes/github_token_0xoni-r"
+          ARGS=(--version "$VERSION" --publish)
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            ARGS+=(--target "${GITHUB_REF_NAME}")
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          if [[ -n "$XPI_ARGS" ]]; then
+            read -r -a XARGS <<< "$XPI_ARGS"
+            ARGS+=("${XARGS[@]}")
+          fi
+          python3 scripts/release.py "${ARGS[@]}"
