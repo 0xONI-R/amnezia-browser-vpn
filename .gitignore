@@ -1,6 +1,7 @@
 # build artifacts
 dist/
 bin/
+/helper/awgbv
 *.exe
 *.xpi
 # web-ext oставляет служебный файл после подписи — в репозитории ему не место
@@ -14,6 +15,10 @@ bin/
 control.json
 helper.log
 *.log
+
+# python bytecode
+__pycache__/
+*.pyc
 
 # editor / OS
 .DS_Store

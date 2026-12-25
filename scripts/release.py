@@ -33,9 +33,11 @@ STAGE = "/tmp/awgbv-release"
 
 
 def token():
-    path = os.path.expanduser("~/.hermes/github_token_0xoni-r")
-    with open(path) as fh:
-        return fh.read().strip()
+    """Токен берём только из окружения: файлов с секретами в репозитории нет."""
+    value = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if not value or not value.strip():
+        sys.exit("error: задайте GITHUB_TOKEN или GH_TOKEN в окружении")
+    return value.strip()
 
 
 def api(path, data=None, method=None, upload=False):
@@ -102,6 +104,15 @@ def collect(version, require_xpi=True, xpi_path=""):
         shutil.copy(path, f"{STAGE}/{os.path.basename(path)}")
     if not any("windows" in b for b in binaries):
         warn.append("в dist/ нет windows-бинаря")
+
+    # Подписи cosign (dist/sig/*.bundle) — если workflow их сделал, кладём в релиз.
+    # Отсутствие подписей не ошибка: релиз не должен падать из-за недоступности Sigstore.
+    sigs = sorted(glob.glob(f"{ROOT}/dist/sig/*"))
+    for path in sigs:
+        if os.path.isfile(path):
+            shutil.copy(path, f"{STAGE}/{os.path.basename(path)}")
+    if not sigs:
+        warn.append("в dist/sig/ нет подписей cosign — релиз уйдёт без них")
 
     # SHA256SUMS: бинари + скрипты, иначе проверки на стороне пользователя молча пропускаются
     lines = []
