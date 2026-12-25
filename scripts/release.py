@@ -117,7 +117,9 @@ def collect(version, require_xpi=True, xpi_path=""):
     # SHA256SUMS: бинари + скрипты, иначе проверки на стороне пользователя молча пропускаются
     lines = []
     for name in sorted(os.listdir(STAGE)):
-        if name.endswith((".xpi", ".json")):
+        # .bundle — подписи cosign: их проверяет cosign, а не установщик;
+        # в SHA256SUMS они только мешают findstr/сверке установщиков.
+        if name.endswith((".xpi", ".json", ".bundle")):
             continue
         lines.append(f"{sha256(os.path.join(STAGE, name))}  {name}")
     with open(f"{STAGE}/SHA256SUMS", "w") as fh:
