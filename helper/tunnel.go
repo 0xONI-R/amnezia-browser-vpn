@@ -61,6 +61,11 @@ type TunnelStatus struct {
 // «порт × MTU» целиком укладывается в таймаут запроса из расширения.
 const handshakeWait = 4 * time.Second
 
+// lookupIP резолвит hostname endpoint'а в ipcSet. Переменная уровня пакета,
+// чтобы тесты могли подменить системный DNS (в CI имени vpn.example.net нет).
+// В релизе это обычный net.LookupIP.
+var lookupIP = net.LookupIP
+
 // TunnelOptions — то, что приходит из расширения поверх профиля.
 type TunnelOptions struct {
 	MTUOverride  int    // >0 заменяет MTU профиля
@@ -261,7 +266,7 @@ func (p *Profile) ipcSet() (string, error) {
 		return "", fmt.Errorf("endpoint %q: %w", endpoint, err)
 	}
 	if net.ParseIP(host) == nil {
-		ips, err := net.LookupIP(host)
+		ips, err := lookupIP(host)
 		if err != nil || len(ips) == 0 {
 			return "", fmt.Errorf("resolve endpoint %s: %v", host, err)
 		}

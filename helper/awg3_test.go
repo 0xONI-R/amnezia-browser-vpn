@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,17 @@ func vpnLinkFromDoc(t *testing.T, doc map[string]any) string {
 	binary.BigEndian.PutUint32(out, uint32(len(raw)))
 	out = append(out, buf.Bytes()...)
 	return "vpn://" + base64.RawURLEncoding.EncodeToString(out)
+}
+
+// stubEndpointLookup подменяет резолв endpoint'а на localhost: тесты не должны
+// ходить в системный DNS (в CI имя vpn.example.net не резолвится).
+func stubEndpointLookup(t *testing.T) {
+	t.Helper()
+	old := lookupIP
+	lookupIP = func(string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("127.0.0.1")}, nil
+	}
+	t.Cleanup(func() { lookupIP = old })
 }
 
 // Сервер на AmneziaWG 3.x: обфускация приходит строками в last_config и числами
@@ -127,6 +139,7 @@ func TestParseVpnLinkAWG3(t *testing.T) {
 	}
 
 	// и то же самое должно уехать в демон
+	stubEndpointLookup(t)
 	ipc, err := p.ipcSet()
 	if err != nil {
 		t.Fatalf("ipcSet: %v", err)
@@ -166,6 +179,7 @@ func TestIpcSetAWG1NoAWG3Lines(t *testing.T) {
 		ClientIP:      "10.8.1.6",
 		AWG:           AWGParams{Jc: "6", S1: "12"},
 	}
+	stubEndpointLookup(t)
 	ipc, err := p.ipcSet()
 	if err != nil {
 		t.Fatalf("ipcSet: %v", err)
@@ -234,6 +248,7 @@ AllowedIPs = 0.0.0.0/0
 	if p.AWG.RekeyAfterTime != "100-120" || p.AWG.DisableCookies != "on" || p.AWG.MaxHandshakeAttempts != "15-20" {
 		t.Errorf("AWG 3 из .conf разобран неверно: %+v", p.AWG)
 	}
+	stubEndpointLookup(t)
 	ipc, err := p.ipcSet()
 	if err != nil {
 		t.Fatalf("ipcSet: %v", err)
