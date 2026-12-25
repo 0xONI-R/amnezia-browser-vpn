@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: write
+  # keyless-подпись cosign: OIDC-токен GitHub Actions для Sigstore
+  id-token: write
 
 jobs:
   release:
@@ -68,6 +70,23 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: ./install/build.sh
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        # недоступность Sigstore не должна срывать релиз: подписи — бонус, не условие
+        continue-on-error: true
+
+      - name: Sign helper binaries (cosign keyless)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p dist/sig
+          for f in dist/awgbv-linux-amd64 dist/awgbv-linux-arm64 \
+                   dist/awgbv-windows-amd64.exe dist/awgbv-windows-arm64.exe; do
+            [ -f "$f" ] || continue
+            cosign sign-blob --yes --bundle "dist/sig/$(basename "$f").bundle" "$f"
+          done
+          ls -l dist/sig
+
       - name: Build .xpi
         id: xpi
         env:
@@ -111,9 +130,7 @@ jobs:
           XPI_ARGS: ${{ steps.xpi.outputs.args }}
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.hermes"
-          printf '%s' "$GH_TOKEN" > "$HOME/.hermes/github_token_0xoni-r"
-          chmod 600 "$HOME/.hermes/github_token_0xoni-r"
+          # release.py читает токен из окружения (GITHUB_TOKEN/GH_TOKEN), файлов с секретами нет
           ARGS=(--version "$VERSION" --publish)
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             ARGS+=(--target "${GITHUB_REF_NAME}")
